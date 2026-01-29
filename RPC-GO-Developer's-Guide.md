@@ -914,6 +914,11 @@ log.SetFormatter(&log.JSONFormatter{})  // JSON or text format
 - Validate end-to-end activation flows
 - Check profile orchestration
 
+#### Fuzz Tests
+- Mock AMT interfaces for cli input fuzz testing
+- Validate rpc-go arguments parser
+- Ensure robustness against unexpected or malicious inputs
+
 #### Mock Generation
 ```bash
 mockgen -source ./internal/interfaces/wsman.go -destination ./internal/mocks/wsman_mock.go
@@ -933,6 +938,20 @@ go test ./...
 go test ./internal/commands/activate
 ```
 
+#### Fuzz Tests
+```bash
+# Run fuzz tests with custom duration
+go test -fuzz=FuzzDeactivate -fuzztime=10m ./internal/cli
+
+# Run regression tests with existing corpus
+go test ./internal/cli -fuzz=FuzzDeactivate -fuzztime=1x
+
+# Run all fuzz tests sequentially
+for fuzz in FuzzDeactivate FuzzDeactivateURL FuzzDeactivatePassword FuzzDeactivateFlagCombinations; do
+  go test -fuzz=$fuzz -fuzztime=5m ./internal/cli
+done
+```
+
 #### Coverage Report
 ```bash
 go test -coverprofile=coverage.out ./...
@@ -943,6 +962,7 @@ go tool cover -html=coverage.out
 
 Tests are organized alongside source code:
 - `*_test.go` files in same directory as implementation
+- `*_fuzz_test.go` files for fuzz testing (uses Go 1.18+ native fuzzing)
 - `testdata/` directories for test fixtures
 - Mock interfaces in `internal/mocks/`
 
@@ -972,6 +992,37 @@ func TestActivateCmd_Validate(t *testing.T) {
             }
         })
     }
+}
+```
+
+#### Fuzz Tests
+```go
+func FuzzYourCommand(f *testing.F) {
+    // Add seed corpus
+    f.Add("valid-input-1")
+    f.Add("edge-case-2")
+    
+    f.Fuzz(func(t *testing.T, input string) {
+        // Skip extremely long inputs
+        if len(input) > 10000 {
+            t.Skip("Input too long")
+        }
+        
+        // Setup mocks
+        ctrl := gomock.NewController(t)
+        defer ctrl.Finish()
+        mockAMT := setupMockAMT(ctrl)
+        
+        // Build arguments
+        args := []string{"rpc", input}
+
+        // Protect against panics
+        defer recoverPanic(t, input)
+        
+        // Test your function - should not panic
+        _, _, err := Parse(args, mockAMTCommand)
+        _ = err // Error is OK, panic is not
+    })
 }
 ```
 

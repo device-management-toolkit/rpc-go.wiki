@@ -11,16 +11,19 @@ This document outlines the design and usage proposal plan for a new `debug` comm
 ## Feature Requirements
 
 ### Issue #1003 - CIRA Log Retrieval
+
 - **Use Case**: Troubleshooting AMT CIRA connectivity issues
-- **Background**: When AMT is connected in CIRA mode, AMT maintains data about session open/close times, closure reasons, and connectivity statistics which can retrieved through PTHI commands `CFG_Getcira`.
+- **Background**: When AMT is connected in CIRA mode, AMT maintains data about session open/close times, closure reasons, and connectivity statistics which can be retrieved through PTHI command `CFG_Getcira`.
 - **Requirement**: Add ability to retrieve CIRA log via rpc-go.
 
 ### Issue #1004 - CSME Flash Log (FLOG) Retrieval
+
 - **Use Case**: Diagnosing CSME/ME firmware fatal errors and crash dumps
-- **Background**: CSME has a small partition in the SPI flash where it can save critical errors which occurred during its life cycle. Once this information is retrieved as a binary file(FLOG data), the Intel support team can analyze it to identify fatal errors. FLOG data can be retrieved using HECI command `HothamCtlGetFlog` via HOTHAM protocol
+- **Background**: CSME has a small partition in the SPI flash where it can save critical errors that occur during its life cycle. Once this information is retrieved as a binary file (FLOG data), the Intel support team can analyze it to identify fatal errors. FLOG data can be retrieved using HECI command `HothamCtlGetFlog` via HOTHAM protocol.
 - **Requirement**: Add ability to retrieve CSME flash logs as a binary file via rpc-go for Intel support team analysis
 
 ### Issue #1005 - WSMAN Classes Retrieval
+
 - **Use Case**: OS administrators can access certain AMT WSMAN classes without AMT password
 - **Requirement**: Retrieve the following WSMAN classes through rpc-go:
   - `AMT_8021XProfile`
@@ -57,105 +60,148 @@ This document outlines the design and usage proposal plan for a new `debug` comm
 
 ---
 
-#### Considering all above features are in the context of debug usage, the proposal is to introduce a new command to rpc-go.
+## Overview of Proposed Command
+
+Considering all above features are in the context of debug usage, the proposal is to introduce a new command to rpc-go. The proposal is based on the following command tree and is designed to support future extensibility through additional debug features and expandable subcommand hierarchies
+
+```bash
+
+rpc
+└── debug
+    ├── cira
+    │   └── logs
+    │
+    ├── csme
+    │   └── flog
+    │
+    └── wsman
+        ├── get
+        └── list
+```
 
 ## Command Design
 
 ### CLI Structure
 
-```
-rpc debug [subcommands] [options]
+```bash
+rpc debug <subcommand> [options]
 ```
 
 ### Subcommands and Options
 
-#### 1. List Available ub-commands
+#### 1. List Available Sub-commands
+
 ```bash
-rpc debug help
-```
-**Output:**
-```
+rpc debug --help
+
 List of available debug sub-commands:
-  cira       - CIRA connection logs and statistics
-  flog       - CSME Flash Log (firmware error records)
-  wsman      - AMT WSMAN class data retrieval
+  cira       - CIRA debug information ex: logs
+  csme       - CSME debug information ex: Flash Log (firmware error records)
+  wsman      - AMT WSMAN debug class data retrieval
 ```
 
-#### 2. CIRA Log Retrieval
+#### 2. CIRA
+
+**Commands**
+
+CIRA connection logs retrieval
+
 ```bash
-rpc debug cira [options]
+rpc debug cira logs [options]
 ```
 
 **Options:**
+
 | Flag | Description | Default |
-|------|-------------|---------|
-| `--output, -o` | Output file path | |
+|------|-------------|---------||
+| `--output, -o` | Output file path | `stdout` |
 | `--format, -f` | Output format (`json`, `text`) | `text` |
-| `--logs`        | Retrieves cira logs | |
 
 **Examples:**
+
 ```bash
 # Retrieve CIRA connection logs and output as text to console
-rpc debug cira --logs
+rpc debug cira logs
 
 # Retrieve CIRA connection logs and save as text to a specified file
-rpc debug cira --logs --output /tmp/cira_debug.txt
+rpc debug cira logs --output /tmp/cira.txt
 
 # Retrieve CIRA connection logs and save as JSON to a specified file
-rpc debug cira --logs --format json --output /tmp/cira_debug.json
+rpc debug cira logs --format json --output /tmp/cira.json
 ```
 
-#### 3. CSME Flash Log (FLOG) Retrieval
+#### 3. CSME
+
+**Commands**
+
+CSME Flash Log (FLOG) retrieval
+
 ```bash
-rpc debug csme [options]
+rpc debug csme flog [options]
 ```
 
 **Options:**
+
 | Flag | Description | Default |
 |------|-------------|---------|
 | `--output, -o` | Output file path for binary data | `csme_flog.bin` |
-| `--flog, -f`  | CSME flog data | |
 
 **Examples:**
+
 ```bash
-# Retrieve CSME Flash Log (firmware crash dump) and save as specified binary file
-rpc debug csme --flog --output /tmp/csme_crashdump.bin
+
+# Retrieve CSME Flash Log and save to specified binary file
+rpc debug csme flog --output /tmp/csme_crashdump.bin
 ```
 
-#### 4. WSMAN Class Retrieval
+#### 4. WSMAN
+
+**Commands**
+
+**List Supported Classes**
+
 ```bash
-rpc debug wsman [options]
+rpc debug wsman list
 ```
 
-**Options:**
+**Retrieve WSMAN Class Data**
+
+```bash
+rpc debug wsman get [options]
+```
+
+**Options (get):**
+
 | Flag | Description | Default |
 |------|-------------|---------|
 | `--class, -c` | Specific WSMAN class to retrieve | All classes |
-| `--output, -o` | Output file path | stdout |
+| `--output, -o` | Output file path | `stdout` |
 | `--format, -f` | Output format (`json`, `xml`) | `json` |
-| `--list` | List available WSMAN classes | - |
+
 
 **Examples:**
+
 ```bash
 # List all supported WSMAN classes (does not fetch data)
-rpc debug wsman --list
+rpc debug wsman list
 
 # Fetch data for a single WSMAN class and output as JSON to console
-rpc debug wsman --class AMT_GeneralSettings
+rpc debug wsman get --class AMT_GeneralSettings
 
 # Fetch data for a single WSMAN class and save to a specified file
-rpc debug wsman --class AMT_AuditLog --output audit.json
+rpc debug wsman get --class AMT_AuditLog --output audit.json
 
 # Fetch data for all supported WSMAN classes and save as XML to a file
-rpc debug wsman --format xml --output all_classes.xml
+rpc debug wsman get --format xml --output all_classes.xml
 
 # Fetch data for multiple WSMAN classes and output to console
-rpc debug wsman -c AMT_GeneralSettings -c AMT_EthernetPortSettings
+rpc debug wsman get -c AMT_GeneralSettings -c AMT_EthernetPortSettings
 ```
 
 ---
 
-> **Note:** The architecture design and implementation flow sections below are work in progress (WIP). These will be finalized once the above command design is approved.
+> **Note:** The design and implementation flow sections below are work in progress (WIP). These will be finalized once the above command usage proposal is agreed.
+
 ## Architecture Design (WIP)
 
 ### Directory Structure
@@ -173,7 +219,7 @@ internal/
 │       ├── wsman_test.go
 │       └── types.go          # Shared types and constants
 pkg/
-├── pthi/
+├── pthi/C
 │   ├── commands.go           # Add CFG_Getcira command
 │   └── types.go              # Add CIRA log types
 ├── hotham/                   # New package for HOTHAM HECI interface
@@ -221,7 +267,7 @@ The debug command acts as a container for diagnostic subcommands. When invoked, 
 The `cira` subcommand retrieves CIRA connection logs from AMT via PTHI interface.
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
+┌──────────────────────  rpc debug cira [options] ───────────────────────────────┐
 │                      rpc debug cira [options]                            │
 │                                                                             │
 │  Options:  --output, -o  (default: cira_log.json)                           │
@@ -235,14 +281,14 @@ The `cira` subcommand retrieves CIRA connection logs from AMT via PTHI interface
                     └───────────────────────────────┘
                                     │
                                     ▼
-                    ┌───────────────────────────────┐
+                    ┌──────────────Cira Request   ─────┐
                     │  Send CFG_Getcira Request  │
                     │     via HECI/MEI Driver       │
                     └───────────────────────────────┘
                                     │
                                     ▼
                     ┌───────────────────────────────┐
-                    │    Receive CIRA Log Data      │
+                    │    CiraResponse struct)   a      │
                     │   (ciraResponse struct)    │
                     └───────────────────────────────┘
                                     │
@@ -377,7 +423,7 @@ The `flog` subcommand retrieves CSME Flash Log data via the HOTHAM HECI interfac
 The `wsman` subcommand retrieves AMT WSMAN class data for debugging purposes.
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
+┌──────────────────────  rpc debug wsman [options]────────────────────────────┐
 │                      rpc debug wsman [options]                              │
 │                                                                             │
 │  Options:  --class, -c   (specific class(es) or all)                        │
@@ -471,12 +517,12 @@ The debug command integrates with the existing RPC CLI structure.
    │ amtinfo │ │ version │ │activate │ │deactivate│ │configure│ │  debug  │
    └─────────┘ └─────────┘ └─────────┘ └──────────┘ └─────────┘ └────┬────┘
                                                                      │
-                                                        ┌────────────┴─┌─────────────────┐
-                                                        │              |                 │
-                                                        ▼              ▼                 ▼
-                                                   ┌─────────┐    ┌─────────┐        ┌─────────┐
-                                                   │ cira │    |   flog  |        │  wsman  │
-                                                   └─────────┘    └─────────┘        └─────────┘
+                                                        ┌────────────┴──────┬─────────────┐
+                                                        │                   │             │
+                                                        ▼                   ▼             ▼
+                                                   ┌─────────┐         ┌─────────┐  ┌─────────┐
+                                                   │  cira   │         │  flog   │  │  wsman  │
+                                                   └─────────┘         └─────────┘  └─────────┘
 ```
 
 **Integration Points:**

@@ -69,7 +69,7 @@ Considering all above features are in the context of debug usage, the proposal i
 rpc
 └── debug
     ├── cira
-    │   └── logs
+    │   └── log
     │
     ├── csme
     │   └── flog
@@ -107,7 +107,7 @@ List of available debug sub-commands:
 CIRA connection logs retrieval
 
 ```bash
-rpc debug cira logs [options]
+rpc debug cira log [options]
 ```
 
 **Options:**
@@ -121,10 +121,10 @@ rpc debug cira logs [options]
 
 ```bash
 # Retrieve CIRA connection logs and output as text to console
-rpc debug cira logs
+rpc debug cira log
 
 # Retrieve CIRA connection logs and save as text to a specified file
-rpc debug cira logs --output /tmp/cira.txt
+rpc debug cira log --output /tmp/cira.txt
 
 # Retrieve CIRA connection logs and save as JSON to a specified file
 rpc debug cira logs --format json --output /tmp/cira.json
@@ -270,8 +270,8 @@ The `cira` subcommand retrieves CIRA connection logs from AMT via PTHI interface
 ┌──────────────────────  rpc debug cira [options] ───────────────────────────────┐
 │                      rpc debug cira [options]                            │
 │                                                                             │
-│  Options:  --output, -o  (default: cira_log.json)                           │
-│            --format, -f  (json | text, default: json)                       │
+│  Options:  --output, -o  (default: cira_log.txt)                           │
+│            --format, -f  (json | text, default: txt)                       │
 └─────────────────────────────────────────────────────────────────────────────┘
                                     │
                                     ▼

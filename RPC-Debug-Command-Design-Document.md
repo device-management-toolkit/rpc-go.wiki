@@ -113,7 +113,7 @@ rpc debug cira logs [options]
 **Options:**
 
 | Flag | Description | Default |
-|------|-------------|---------||
+|------|-------------|---------|
 | `--output, -o` | Output file path | `stdout` |
 | `--format, -f` | Output format (`json`, `text`) | `text` |
 

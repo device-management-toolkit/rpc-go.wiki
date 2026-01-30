@@ -174,9 +174,10 @@ rpc debug wsman get [options]
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `--class, -c` | Specific WSMAN class to retrieve | All classes |
+| `--class, -c` | Specific WSMAN class to retrieve | |
 | `--output, -o` | Output file path | `stdout` |
 | `--format, -f` | Output format (`json`, `xml`) | `json` |
+| `--all, -a`   | Retrieve data for all the available WSMAN class | |
 
 
 **Examples:**
@@ -184,6 +185,9 @@ rpc debug wsman get [options]
 ```bash
 # List all supported WSMAN classes (does not fetch data)
 rpc debug wsman list
+
+# Fetch data for a all the WSMAN classes and output as JSON to console
+rpc debug wsman get --all
 
 # Fetch data for a single WSMAN class and output as JSON to console
 rpc debug wsman get --class AMT_GeneralSettings

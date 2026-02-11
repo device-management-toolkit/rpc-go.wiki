@@ -1,4 +1,4 @@
-# RPC Debug Command
+# RPC Diagnostic Command
 
 ## Status
 
@@ -16,11 +16,11 @@ Currently, RPC-Go lacks consolidated diagnostic and troubleshooting capabilities
 
 ## Decision
 
-We will introduce a new `debug` command to rpc-go that consolidates all diagnostic and troubleshooting capabilities. The command structure will be:
+We will introduce a new `diagnostic` command to rpc-go that consolidates all diagnostic and troubleshooting capabilities. The command structure will be:
 
 ```bash
 rpc
-└── debug
+└── diagnostic
     ├── cira
     ├── csme
     └── wsman
@@ -31,7 +31,7 @@ rpc
 ### CLI Structure
 
 ```bash
-rpc debug <subcommand> [options]
+rpc diagnostic <subcommand> [options]
 ```
 
 ### Subcommands
@@ -39,7 +39,7 @@ rpc debug <subcommand> [options]
 #### 1. Help
 
 ```bash
-rpc debug --help
+rpc diagnostic --help
 
 List of available debug sub-commands:
   cira       - CIRA debug information (connection logs)
@@ -52,7 +52,7 @@ List of available debug sub-commands:
 Retrieves CIRA connection logs.
 
 ```bash
-rpc debug cira [options]
+rpc diagnostic cira [options]
 ```
 
 | Flag | Description | Default |
@@ -64,13 +64,13 @@ rpc debug cira [options]
 
 ```bash
 # Retrieve CIRA connection logs and output as text to console
-rpc debug cira
+rpc diagnostic cira
 
 # Retrieve CIRA connection logs and save as text to a specified file
-rpc debug cira --output /tmp/cira.txt
+rpc diagnostic cira --output /tmp/cira.txt
 
 # Retrieve CIRA connection logs and save as JSON to a specified file
-rpc debug cira --format json --output /tmp/cira.json
+rpc diagnostic cira --format json --output /tmp/cira.json
 ```
 
 #### 3. CSME
@@ -78,7 +78,7 @@ rpc debug cira --format json --output /tmp/cira.json
 Retrieves CSME Flash Log (FLOG) for firmware debugging.
 
 ```bash
-rpc debug csme [options]
+rpc diagnostic csme [options]
 ```
 
 | Flag | Description | Default |
@@ -89,10 +89,10 @@ rpc debug csme [options]
 
 ```bash
 # Retrieve CSME Flash Log and save to default file (csme_flog.bin)
-rpc debug csme
+rpc diagnostic csme
 
 # Retrieve CSME Flash Log and save to specified binary file
-rpc debug csme --output /tmp/csme_crashdump.bin
+rpc diagnostic csme --output /tmp/csme_crashdump.bin
 ```
 
 #### 4. WSMAN
@@ -102,13 +102,13 @@ Retrieves AMT WSMAN class data for debugging purposes.
 **List Supported Classes:**
 
 ```bash
-rpc debug wsman list
+rpc diagnostic wsman list
 ```
 
 **Retrieve WSMAN Class Data:**
 
 ```bash
-rpc debug wsman get [options]
+rpc diagnostic wsman get [options]
 ```
 
 | Flag | Description | Default |
@@ -122,59 +122,23 @@ rpc debug wsman get [options]
 
 ```bash
 # List all supported WSMAN classes (does not fetch data)
-rpc debug wsman list
+rpc diagnostic wsman list
 
 # Fetch data for all WSMAN classes and output as JSON to console
-rpc debug wsman get --all
+rpc diagnostic wsman get --all
 
 # Fetch data for a single WSMAN class and output as JSON to console
-rpc debug wsman get --class AMT_GeneralSettings
+rpc diagnostic wsman get --class AMT_GeneralSettings
 
 # Fetch data for a single WSMAN class and save to a specified file
-rpc debug wsman get --class AMT_AuditLog --output audit.json
+rpc diagnostic wsman get --class AMT_AuditLog --output audit.json
 
 # Fetch data for all supported WSMAN classes and save as XML to a file
-rpc debug wsman get --format xml --output all_classes.xml
+rpc diagnostic wsman get --format xml --output all_classes.xml
 
 # Fetch data for multiple WSMAN classes and output to console
-rpc debug wsman get -c AMT_GeneralSettings -c AMT_EthernetPortSettings
+rpc diagnostic wsman get -c AMT_GeneralSettings -c AMT_EthernetPortSettings
 ```
-
-### Supported WSMAN Classes
-
-| Class Name | Description |
-|------------|-------------|
-| `AMT_8021XProfile` | 802.1X authentication profiles |
-| `AMT_AssetTable` | Hardware asset inventory |
-| `AMT_AssetTableService` | Asset table service |
-| `AMT_MessageLog` | System message log |
-| `AMT_Hdr8021Filter` | 802.1X header filters |
-| `AMT_AuditLog` | Security audit log |
-| `AMT_BootCapabilities` | Boot capability information |
-| `AMT_BootSettingData` | Boot configuration settings |
-| `AMT_CryptographicCapabilities` | Crypto capabilities |
-| `AMT_EventLogEntry` | Event log entries |
-| `AMT_EnvironmentDetectionSettingData` | Environment detection config |
-| `AMT_EthernetPortSettings` | Ethernet port configuration |
-| `AMT_GeneralSettings` | General AMT settings |
-| `AMT_ManagementPresenceRemoteSAP` | MPS remote SAP |
-| `AMT_RedirectionService` | Redirection service status |
-| `AMT_RemoteAccessCapabilities` | Remote access capabilities |
-| `AMT_RemoteAccessPolicyRule` | Remote access policy rules |
-| `AMT_SetupAndConfigurationService` | Setup and config service |
-| `AMT_SystemPowerScheme` | Power scheme configuration |
-| `AMT_WiFiPortConfigurationService` | WiFi port config service |
-| `AMT_UserInitiatedConnectionService` | User-initiated connection |
-| `AMT_RemoteAccessPolicyAppliesToMPS` | MPS policy mappings |
-| `CIM_BIOSFeature` | BIOS feature information |
-| `CIM_EthernetPort` | Ethernet port information |
-| `CIM_KVMRedirectionSAP` | KVM redirection SAP |
-| `CIM_PowerManagementCapabilities` | Power management capabilities |
-| `CIM_RedirectionService` | Redirection service |
-| `CIM_SoftwareIdentity` | Software version info |
-| `CIM_WiFiEndpoint` | WiFi endpoint info |
-| `CIM_WiFiEndpointSettings` | WiFi endpoint settings |
-| `IPS_OptInService` | Opt-in service status |
 
 ### References
 

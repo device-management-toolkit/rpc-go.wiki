@@ -115,7 +115,7 @@ rpc diagnostic wsman get [options]
 |------|-------------|---------|
 | `--class, -c` | Specific WSMAN class to retrieve | |
 | `--output, -o` | Output file path | `stdout` |
-| `--format, -f` | Output format (`json`, `xml`) | `json` |
+| `--format, -f` | Output format (`json`, `xml`, `table`) | `json` |
 | `--all, -a` | Retrieve data for all available WSMAN classes | |
 
 **Examples:**
@@ -135,6 +135,9 @@ rpc diagnostic wsman get --class AMT_AuditLog --output audit.json
 
 # Fetch data for all supported WSMAN classes and save as XML to a file
 rpc diagnostic wsman get --format xml --output all_classes.xml
+
+# Fetch only limited data in tabular format
+rpc diagnostic wsman get --class AMT_GeneralSettings --format xml 
 
 # Fetch data for multiple WSMAN classes and output to console
 rpc diagnostic wsman get -c AMT_GeneralSettings -c AMT_EthernetPortSettings

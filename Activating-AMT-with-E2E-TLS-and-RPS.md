@@ -86,128 +86,161 @@ sequenceDiagram
     autonumber
 
     participant DB as DB<br/>Non-secret config
-    participant Vault as Vault<br/>Secrets / Certs
+    participant Vault as Vault<br/>Secrets and Certs
     participant RPS as RPS Service<br/>TLS client
     participant RPC as rpc-go<br/>Byte-forwarding proxy
     participant LMS as LMS<br/>Local AMT interface
     participant AMT as Intel AMT 19<br/>TLS server
 
-    Note over LMS,AMT: AMT 19 local TLS path uses 16993 only<br/>16992 is not supported
+    Note over LMS,AMT: AMT 19 local TLS path uses 16993 only. 16992 is not used in this flow.
 
-    RPC->>RPS: Open Secure WebSocket
-    RPC->>RPS: JSON method=activate<br/>payload includes AMT version, UUID,<br/>cert hashes, profile=acm, tlsEnforced=true
+    RPC->>RPS: Secure WebSocket connection established
+
+    RPC->>RPS: JSON activate message
+    Note right of RPS: method=activate
+    Note right of RPS: protocolVersion=4.0.0
+    Note right of RPS: payload.ver=19.0.5
+    Note right of RPS: payload.uuid=device uuid
+    Note right of RPS: payload.tlsEnforced=true
+    Note right of RPS: payload.profile=acm
 
     RPS->>DB: Read AMT profile and CIRA config
     DB-->>RPS: Profile, TLS mode, non-secret config
 
-    RPS->>Vault: Read AMT password
+    RPS->>Vault: Read AMT and MEBx password
     Vault-->>RPS: Secrets
 
-    RPS->>RPS: tlsEnforced=true<br/>Enable TLS tunnel mode
+    RPS->>RPS: tlsEnforced=true. Enable TLS tunnel mode.
 
-    Note over RPS,AMT: Phase 1: Pre-activation TLS validation uses Intel ODCA trust only
+    Note over RPS,AMT: Phase 1: Pre-activation TLS validation uses Intel ODCA trust only.
 
-    RPS->>RPC: JSON method=tls_data<br/>payload=base64 TLS ClientHello / TLS bytes
-    RPC->>LMS: Forward TLS bytes
-    LMS->>AMT: Forward to AMT local TLS endpoint 16993
+    RPS->>RPC: JSON tls_data message
+    Note right of RPC: method=tls_data
+    Note right of RPC: payload=base64 TLS ClientHello bytes
 
-    AMT-->>LMS: TLS ServerHello + AMT ODCA cert chain + TLS bytes
+    RPC->>LMS: Forward raw TLS bytes
+    LMS->>AMT: Forward TLS bytes to 16993
+
+    AMT-->>LMS: TLS ServerHello and AMT ODCA cert chain
     LMS-->>RPC: Forward TLS bytes
-    RPC-->>RPS: JSON method=tls_data<br/>payload=base64 TLS bytes
+    RPC-->>RPS: JSON tls_data payload with TLS response bytes
 
-    RPS->>RPS: Capture AMT cert chain from TLS handshake<br/>Certificate message type 0x0b
-    RPS->>RPS: Parse DER certs from handshake<br/>Fallback: getPeerCertificate(true)
+    RPS->>RPS: Capture AMT cert chain from TLS handshake Certificate message type 0x0b
+    RPS->>RPS: Parse DER certs from handshake. Fallback to getPeerCertificate(true)
 
-    RPS->>RPS: Validate ODCA chain<br/>1. Ensure peer chain is available<br/>2. Check every cert validity period<br/>3. Verify each cert is signed by the next cert in the chain<br/>4. Load trusted Intel ODCA roots<br/>5. Verify top cert is either the trusted ODCA root by fingerprint<br/>or is signed by a trusted ODCA root<br/>6. Skip EKU check intentionally
+    RPS->>RPS: Validate ODCA chain
 
-    Note over RPS: CRL / revocation checking is not implemented
+    Note right of RPS: 1. Ensure peer certificate chain exists
+    Note right of RPS: 2. Check validity period for every cert in chain
+    Note right of RPS: 3. Verify each cert is signed by the next cert in chain
+    Note right of RPS: 4. Load trusted Intel ODCA root certificates
+    Note right of RPS: 5. Verify top cert fingerprint matches trusted ODCA root
+    Note right of RPS: 6. Or verify top cert is signed by trusted ODCA root
+    Note right of RPS: 7. Skip EKU validation intentionally
 
-    RPS->>RPS: Complete TLS handshake<br/>TLS tunnel established
+    Note over RPS: CRL and revocation checking are not implemented.
 
-    Note over RPS,AMT: WSMAN HTTP/XML is encrypted inside RPS ↔ AMT TLS.<br/>Traffic still passes through rpc-go and LMS, but only AMT can decrypt requests and only RPS can decrypt responses.
+    RPS->>RPS: Complete TLS handshake. TLS tunnel established.
 
-    RPS->>RPC: WSMAN Get AMT_GeneralSettings<br/>encrypted inside TLS
+    Note over RPS,AMT: WSMAN HTTP/XML is encrypted inside RPS to AMT TLS. rpc-go and LMS only forward encrypted bytes.
+
+    RPS->>RPC: Encrypted WSMAN Get AMT_GeneralSettings
     RPC->>LMS: Forward encrypted bytes
-    LMS->>AMT: Forward to 16993
+    LMS->>AMT: Forward encrypted bytes to 16993
     AMT-->>RPS: HTTP 401 challenge over encrypted TLS
 
-    RPS->>RPS: Close/reset tunnel after 401
+    RPS->>RPS: Close and reset tunnel after 401
 
     RPS->>RPC: Create new TLS tunnel
     RPC->>LMS: Forward TLS bytes
-    LMS->>AMT: Forward to 16993
+    LMS->>AMT: Forward TLS bytes to 16993
     AMT-->>RPS: TLS established again
 
-    RPS->>RPC: Retry WSMAN Get AMT_GeneralSettings<br/>with digest auth, encrypted inside TLS
+    RPS->>RPC: Retry WSMAN Get with digest auth, encrypted inside TLS
     RPC->>LMS: Forward encrypted bytes
-    LMS->>AMT: Forward to 16993
+    LMS->>AMT: Forward encrypted bytes
     AMT-->>RPS: AMT_GeneralSettings response
 
-    RPS->>RPC: WSMAN Setup<br/>IPS_HostBasedSetupService.Setup<br/>encrypted inside TLS
+    RPS->>RPC: WSMAN Setup IPS_HostBasedSetupService.Setup
     RPC->>LMS: Forward encrypted bytes
-    LMS->>AMT: Forward to 16993
+    LMS->>AMT: Forward encrypted bytes
     AMT-->>RPS: SetupResponse ReturnValue=0
 
-    RPS->>RPC: WSMAN CommitChanges<br/>encrypted inside TLS
+    RPS->>RPC: WSMAN CommitChanges
     RPC->>LMS: Forward encrypted bytes
-    LMS->>AMT: Forward to 16993
+    LMS->>AMT: Forward encrypted bytes
     AMT-->>RPS: CommitChangesResponse ReturnValue=0
 
-    Note over RPS,AMT: Device is now activated in CCM / TLS Phase 1
+    Note over RPS,AMT: Device is now activated in CCM.
 
-    Note over RPS,AMT: Phase 2: Immediately after CCM activation, AMT may present a temporary self-signed TLS cert
+    Note over RPS,AMT: Phase 2: After CCM activation, AMT may temporarily present a self-signed TLS cert.
 
-    RPS->>RPC: Re-establish TLS tunnel after CCM activation
+    RPS->>RPC: Re-establish TLS tunnel
     RPC->>LMS: Forward TLS bytes
-    LMS->>AMT: Forward to 16993
+    LMS->>AMT: Forward TLS bytes to 16993
     AMT-->>RPS: TLS handshake using temporary self-signed AMT cert
 
-    RPS->>RPS: Temporarily accept AMT self-signed cert<br/>only for post-CCM transition
+    RPS->>RPS: Temporarily allow self-signed AMT cert only during post-CCM transition.
 
     RPS->>Vault: Fetch MPS root key and MPS root cert
-    Vault-->>RPS: MPS root key + MPS root cert
+    Vault-->>RPS: MPS root key and MPS root cert
 
-    RPS->>RPS: Select MPS root CA<br/>matching root key fingerprint
+    RPS->>RPC: Enumerate AMT_PublicPrivateKeyPair
+    RPC->>LMS: Forward encrypted WSMAN bytes
+    LMS->>AMT: Forward encrypted WSMAN bytes
+    AMT-->>RPS: Existing AMT key pair inventory
 
-    RPS->>RPC: Enumerate AMT_PublicKeyCertificate<br/>encrypted WSMAN over temporary TLS
+    RPS->>RPC: GenerateKeyPair on AMT_PublicPrivateKeyPair
+    RPC->>LMS: Forward encrypted WSMAN bytes
+    LMS->>AMT: Generate key pair internally
+    AMT-->>RPS: Public key returned
+
+    Note over AMT: Private key never leaves AMT.
+
+    RPS->>RPS: Generate AMT TLS leaf cert signed by MPS root CA using AMT-generated public key.
+
+    RPS->>RPC: Add MPS root certificate as trusted root
     RPC->>LMS: Forward encrypted bytes
-    LMS->>AMT: Forward to 16993
-    AMT-->>RPS: Existing AMT certificate inventory
-
-    RPS->>RPS: Generate AMT local TLS leaf cert<br/>signed by MPS root
-
-    RPS->>RPC: Add MPS root certificate<br/>as trusted root<br/>encrypted WSMAN over temporary TLS
-    RPC->>LMS: Forward encrypted bytes
-    LMS->>AMT: Forward to 16993
+    LMS->>AMT: Forward encrypted bytes
     AMT-->>RPS: ReturnValue=0
 
-    RPS->>RPC: Add AMT TLS leaf cert / private key<br/>encrypted WSMAN over temporary TLS
+    RPS->>RPC: AddCertificate with RPS-signed AMT TLS leaf cert
     RPC->>LMS: Forward encrypted bytes
-    LMS->>AMT: Forward to 16993
+    LMS->>AMT: Forward encrypted bytes
     AMT-->>RPS: ReturnValue=0
 
-    RPS->>RPC: Configure AMT local TLS settings<br/>bind new TLS cert to local TLS endpoint<br/>encrypted WSMAN over temporary TLS
+    RPS->>RPC: Associate cert with AMT-generated private key
     RPC->>LMS: Forward encrypted bytes
-    LMS->>AMT: Forward to 16993
+    LMS->>AMT: Bind cert to internal private key
     AMT-->>RPS: ReturnValue=0
 
-    RPS->>Vault: Store AMT TLS leaf cert<br/>for future verification / pinning
+    RPS->>RPC: Configure AMT local TLS settings and bind new TLS cert to local TLS endpoint
+    RPC->>LMS: Forward encrypted bytes
+    LMS->>AMT: Forward encrypted bytes
+    AMT-->>RPS: ReturnValue=0
+
+    RPS->>Vault: Store AMT TLS leaf cert for future verification
     Vault-->>RPS: Stored
 
     RPS->>RPS: Wait for AMT TLS rollover
 
-    Note over RPS,AMT: Phase 3: AMT switches to RPS-generated TLS cert signed by MPS root
+    Note over RPS,AMT: Phase 3: AMT switches to RPS-generated TLS cert signed by MPS root.
 
     RPS->>RPC: Re-establish TLS tunnel
     RPC->>LMS: Forward TLS bytes
-    LMS->>AMT: Forward to 16993
-    AMT-->>RPS: TLS handshake using AMT TLS leaf cert signed by MPS root
+    LMS->>AMT: Forward TLS bytes to 16993
+    AMT-->>RPS: TLS handshake using AMT TLS cert signed by MPS root
 
-    RPS->>RPS: Validate AMT leaf cert<br/>1. Check leaf cert validity period<br/>2. Load configured MPS root CA<br/>3. Verify leaf signature using MPS root public key<br/>4. Check leaf issuer against MPS root<br/>issuer formatting mismatch tolerated if signature is valid
+    RPS->>RPS: Validate AMT leaf cert
 
+    Note right of RPS: 1. Check AMT leaf cert validity period
+    Note right of RPS: 2. Load configured MPS root CA
+    Note right of RPS: 3. Verify AMT leaf signature using MPS root public key
+    Note right of RPS: 4. Validate issuer relationship with MPS root
+    Note right of RPS: 5. Allow issuer formatting mismatch if signature is valid
 
-    RPS->>RPC: Continue ACM activation WSMAN calls<br/>encrypted inside end-to-end TLS
+    RPS->>RPC: Continue ACM activation WSMAN calls encrypted inside end-to-end TLS
     RPC->>LMS: Forward encrypted bytes
-    LMS->>AMT: Forward to 16993
+    LMS->>AMT: Forward encrypted bytes
     AMT-->>RPS: ACM activation WSMAN responses over TLS
 ```

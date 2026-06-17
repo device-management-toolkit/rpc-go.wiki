@@ -11,9 +11,16 @@ A single command is required to address two distinct questions:
 
 Today these answers are assembled manually from multiple places (`rpc amtinfo`, local service checks, network checks, remote checks), which leads to inconsistent triage and repeated deployment failures.
 
+The command should provide one consistent entry point for operators and automation:
+
+- `./rpc health`, `./rpc status`, and `./rpc doctor` expose the same behavior.
+- The command evaluates the current device state.
+- The output shows the applicable pre-activation or post-activation checks.
+- The output includes enough state context to explain why that check set was used.
+
 ## Solution
 
-Adopt one command with one output contract:
+Adopt one command with one output contract and three command aliases:
 
 Note: One of the three commands below needs to be finalized
 
@@ -23,63 +30,58 @@ Note: One of the three commands below needs to be finalized
 
 All aliases map to the same command behavior.
 
-The command supports two phases:
+The command evaluates device state and selects the applicable check set:
 
-- Phase A (pre-activation): readiness-to-provision checks.
-- Phase B (post-activation): manageability-health checks.
+- Pre-activation: readiness-to-provision checks for devices that are not activated.
+- Post-activation: manageability-health checks for devices that are already activated.
 
 The command outputs:
 
 - human-readable text (operator focused)
 - JSON (automation focused)
-- A clear phase-specific final outcome
+- detected device state
+- selected check set
+- A clear check-set-specific final outcome
 
 ## Command Interface
 
-### Current command names
+### Command names
 
 - `./rpc status`
 - `./rpc health`
 - `./rpc doctor`
 
-### Phase selection model
+### Device state handling
 
-Proposed mode syntax:
-
-- `./rpc health --mode auto` (default)
-- `./rpc health --mode pre`
-- `./rpc health --mode post`
-
-Notes:
-
-- `--mode pre` forces pre-activation checks.
-- `--mode post` forces post-activation checks.
-- `--mode auto` selects phase by detected device state.
+- The command detects device state during initialization.
+- The command runs pre-activation checks when the device is not activated.
+- The command runs post-activation checks when the device is activated.
+- The selected check set is shown in the output for clarity.
 
 ## High-Level Architecture
 
 ```text
 User / Automation
     |
-    | rpc health [--mode auto|pre|post] [--json]
+    | rpc health/status/doctor [--json]
     v
 StatusCmd
     |
     +--> command initialization context
     |      - platform/runtime setup
-    |      - control state detection
+    |      - device state detection
     |
-    +--> phase selector
-    |      - pre path
-    |      - post path
-    |      - auto path
+    +--> check set selector
+    |      - detect device state
+    |      - select pre path for non-activated device
+    |      - select post path for activated device
     |
-    +--> phase check engine
+    +--> check engine
     |
     +--> text/json renderer
 ```
 
-### Phase A architecture (pre-activation)
+### Pre-activation architecture
 
 ```text
 PreCheckEngine
@@ -96,7 +98,7 @@ PreCheckEngine
       └─ optional target reachability
 ```
 
-### Phase B architecture (post-activation)
+### Post-activation architecture
 
 ```text
 PostCheckEngine
@@ -108,6 +110,35 @@ PostCheckEngine
 ```
 
 ## End-to-End Flow
+
+### Device-state selection flow
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as User
+  participant C as CLI
+  participant I as Command Init
+  participant S as Check Set Selector
+  participant P as PreCheckEngine
+  participant Q as PostCheckEngine
+
+  U->>C: rpc health/status/doctor
+  C->>I: initialize context
+  I-->>C: runtime + detected device state
+  C->>S: select check set
+
+  alt device is not activated
+    S->>P: execute pre-activation checks
+    P-->>U: text/json + detected state + pre outcome
+  else device is activated
+    S->>Q: execute post-activation checks
+    Q-->>U: text/json + detected state + post outcome
+  else state is ambiguous
+    S->>P: execute pre-activation checks with warning
+    P-->>U: text/json + warning + pre outcome
+  end
+```
 
 ### Pre-activation flow
 
@@ -122,9 +153,10 @@ sequenceDiagram
   participant O as OS
   participant L as LMS
 
-  U->>C: rpc health --mode pre
+  U->>C: rpc health/status/doctor
   C->>I: initialize context
   I-->>C: runtime + control state
+  C->>C: detect not activated
   C->>P: execute pre checks
 
   P->>A: platform/profile checks
@@ -146,9 +178,10 @@ sequenceDiagram
   participant A as AMT Activated State
   participant R as Remote Infrastructure
 
-  U->>C: rpc health --mode post
+  U->>C: rpc health/status/doctor
   C->>I: initialize context
   I-->>C: runtime + activation state
+  C->>C: detect activated
   C->>Q: execute post checks
 
   Q->>A: state/session/security/feature checks
@@ -164,16 +197,16 @@ Mike's baseline POC:
 - Commit: `6a798fd feat: provide readiness status`
 - Link: <https://github.com/device-management-toolkit/rpc-go/compare/main...doctor>
 
-This ADR keeps that foundation and extends the command concept to a full dual-phase model.
+This ADR keeps that foundation and extends the command concept to a device-state driven health model.
 
 ## Implementation Alignment
 
 - Current code already provides limited pre-activation baseline behavior.
-- This ADR defines the target extension and for post-activation behavior with the same command.
+- This ADR defines the target extension for device-state driven selection and post-activation behavior with the same command.
 
-## Auto Mode
+## Device-State Selection
 
-In --mode auto, the command determines whether to run pre-activation or post-activation checks based on device state.
+The command determines whether to run pre-activation or post-activation checks based on device state.
 
 1. Primary signal
 
@@ -185,18 +218,31 @@ In --mode auto, the command determines whether to run pre-activation or post-act
      - Default to pre-activation (safe fallback)
      - Emit warning in output
 
+3. Output requirements
+
+     - Always show the detected device state.
+     - Always show which check set was selected.
+     - Use pre-activation headings and final outcome for non-activated devices.
+     - Use post-activation headings and final outcome for activated devices.
+     - In JSON output, include `command`, `detected_state`, `selected_check_set`, `checks`, and `overall_result`.
+
 ## Sample Output
 
-Command:
-``
-sudo ./rpc health
-``
+### Command selects pre-activation checks
 
-Output :
+Command:
+```
+sudo ./rpc health
+```
+
+Output:
 
 ```
  AMT Provisioning Readiness
   ──────────────────────────
+  Detected state: pre-provisioning
+  Selected checks: pre-activation
+
   ✓  MEI driver present (AMT device)    MEI/HECI driver detected
   ✓  Control mode                       pre-provisioning (ready to activate)
   ○  DNS suffix (AMT vs OS)             AMT DNS suffix not configured
@@ -210,9 +256,63 @@ Output :
   ╰────────────────────────────────────╯
 ```
 
-- No mode specified → defaults to --mode auto
 - Device detected as not activated
 - Pre-activation checks are executed
+
+The same behavior applies to:
+
+```
+sudo ./rpc status
+sudo ./rpc doctor
+```
+
+### Command selects post-activation checks
+
+Command:
+```
+sudo ./rpc status
+```
+
+Output:
+
+```
+ AMT Manageability Health
+  ────────────────────────
+  Detected state: activated (ACM)
+  Selected checks: post-activation
+
+  ✓  AMT activated state                ACM active
+  ✓  CIRA tunnel/session                connected to MPS
+  ✓  TLS trust state                    AMT certificate trusted
+  ✓  Feature policy                     KVM/SOL/IDER policy readable
+  ✓  Remote manageability               reachable from management plane
+
+  ╭────────────────────────────────────╮
+  │ AMT device manageable in production │
+  ╰────────────────────────────────────╯
+```
+
+- Device detected as activated
+- Post-activation checks are executed
+
+### JSON shape
+
+```json
+{
+  "command": "status",
+  "detected_state": "activated_acm",
+  "selected_check_set": "post_activation",
+  "overall_result": "healthy",
+  "checks": [
+    {
+      "id": "amt_activated_state",
+      "name": "AMT activated state",
+      "status": "pass",
+      "message": "ACM active"
+    }
+  ]
+}
+```
 
 ## References
 

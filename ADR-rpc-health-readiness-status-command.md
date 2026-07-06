@@ -1,152 +1,124 @@
 # ADR: RPC Health / Readiness Command (Pre + Post Activation)
 
-## Context
+- Status: Proposed
+- Issue: <https://github.com/device-management-toolkit/rpc-go/issues/1244>
 
-Issue: <https://github.com/device-management-toolkit/rpc-go/issues/1244>
+## Context and Problem Statement
 
-A single command is required to address two distinct questions:
+We need a way to check device health and readiness that reduces manual debugging effort during customer enablement and troubleshooting.
 
-- Pre-activation: can provisioning start safely now?
-- Post-activation: is the activated device fully manageable in production?
+The main goal of this feature is to identify what is configured correctly on a device, what prerequisites are missing, and what might be preventing AMT workflows from working as expected.
 
-Today these answers are assembled manually from multiple places (`rpc amtinfo`, local service checks, network checks, remote checks), which leads to inconsistent triage and repeated deployment failures.
+The capability needs to run on the device leveraging existing infrastructure and return a report showing what is configured correctly, what prerequisites are missing, and what may be preventing AMT workflows from working as expected.
 
-The command should provide one consistent entry point for operators and automation.
+## Decision
 
-## Solution
+Leverage the rpc-go framework to implement a single command that evaluates device state and provide the report for two operating stages: pre-activation and post-activation. Provide a explicit password for post-activation checks.
 
-The command evaluates device state and selects the applicable check set:
+### Pre-activation checks
 
-- Pre-activation: readiness-to-provision checks for devices that are not activated.
-- Post-activation: manageability-health checks for devices that are already activated.
+In pre-activation, the focus is **readiness to provision** that includes the following checks for devices that are not activated
 
-### Device-State Selection
+1. Is AMT enabled in BIOS
+2. Is MEI driver present (AMT device)
+3. Is LMS (Local Manageability Service) running
+4. Does the device support vPro or ISM
+5. Is DNS suffix correct (AMT vs OS)
+6. Is wired network supported and is the link status up
+7. Is wireless network supported and is the link status up
 
-The command determines whether to run pre-activation or post-activation checks based on device state.
+### Post-activation checks
 
-1. Primary signal
+In post-activation, the focus is **manageability health** that includes the following checks for devices that are already activated
 
-   - If AMT is not activated -> run pre-activation checks
-   - If AMT is activated -> run post-activation checks
+1. Device activated state (Admin Control Mode, Client Control Mode)
+2. AMT device type (vPro, ISM, etc.)
+3. Is CIRA configuration correct
+4. Is CIRA connected
+5. Are CIRA prerequisites met
+6. Is connection mode (CIRA/LAN) correct
+7. Is KVM enabled
+8. Is LMS (Local Manageability Service) running
+9. Is Local WSMAN session available
+10. Is Management endpoint reachable
+11. Is Monitor connected for KVM
+12. Is OCR enabled in BIOS
+13. Is TLS configuration / trust inventory valid
+14. Is redirection / consent baseline configured
 
-2. Fallback (ambiguous state)
+### Password Scope Behavior
 
-   - Default to pre-activation (safe fallback)
-   - Emit warning in output
+- Without AMT password input: select checks from detected state; for activated devices, run post-activation checks and mark WSMAN-dependent checks as unavailable/skipped.
+- With AMT password input: select checks from detected state and execute the full post-activation check set when the device is activated.
 
-3. Output requirements
+### Command Interface
 
-   - Always show the detected device state.
-   - Always show which check set was selected.
-   - Use pre-activation headings and final outcome for   non-activated devices.
-   - Use post-activation headings and final outcome for activated devices.
-   - In JSON output, use three top-level sections: `metadata`, `evaluation`, and `checks`.
-   - Include password context so operators can distinguish skipped vs unavailable post-activation checks when password is not provided.
-
-The command outputs:
-
-- human-readable text (operator focused)
-- JSON (automation focused)
-- detected device state
-- selected check set
-- A clear check-set-specific final outcome
-
-## Command Interface
-
-### Command names
+Aliases:
 
 - `./rpc status`
 - `./rpc health`
 - `./rpc doctor`
 
-### Device state handling
+### Output Requirements
 
-- The command detects device state during initialization.
-- The command runs pre-activation checks when the device is not activated.
-- The command runs post-activation checks when the device is activated.
-- The selected check set is shown in the output for clarity.
+- Always show detected device state.
+- Always show selected check set.
+- Use pre-activation headings and final outcome for non-activated devices
+- Use post-activation headings and final outcome for activated devices
+- Include password context so operators can distinguish skipped vs unavailable post-activation checks when password is not provided.
+- Text-format behavior and wording should align with the examples in [Sample Output (Text Format)](#sample-output-text-format).
+- In JSON output, use top-level sections: `metadata` (command and execution metadata), `evaluation` (run context and roll-up outcome), and `checks` (per-check results with `id`, `name`, `status`, and `message`). JSON structure and field usage should align with the examples in [Sample Output (JSON Format)](#sample-output-json-format).
 
-## High-Level Architecture
+## Consequences
 
-```text
-User / Automation
-    |
-    | rpc health/status/doctor [--json]
-    v
-StatusCmd
-    |
-    +--> command initialization context
-    |      - platform/runtime setup
-    |      - device state detection
-    |
-    +--> check set selector
-    |      - detect device state
-    |      - select pre path for non-activated device
-    |      - select post path for activated device
-    |
-    +--> check engine
-    |
-    +--> text/json renderer
-```
+Positive:
 
-### Pre-activation architecture
+- Operators and automation use one entry point for readiness and health.
+- Check-set selection is explicit and predictable.
+- JSON output becomes consistent and automation-friendly.
 
-```text
-PreCheckEngine
-  ├─ Platform readiness checks
-  │   ├─ AMT interface availability
-  │   └─ activation state compatibility
-  ├─ Identity/profile checks
-  │   ├─ DNS consistency
-  │   └─ device class compatibility (vPro vs ISM)
-  ├─ Local prerequisites
-  │   └─ LMS reachability
-  └─ Network prerequisites
-      ├─ wired/wireless link health
-      └─ optional target reachability
-```
+Trade-offs / costs:
 
-### Post-activation architecture
+- More command logic is centralized in one flow.
+- Post-activation depth depends on AMT password availability.
+- Ambiguous-state fallback may bias toward pre-activation checks and requires clear warning messaging.
 
-```text
-PostCheckEngine
-  ├─ Activated state validity checks
-  ├─ Tunnel/session checks (e.g., CIRA health)
-  ├─ Security posture checks (certificate/trust state)
-  ├─ Feature policy checks (KVM/SOL/IDER/consent profile)
-  └─ Remote manageability reachability checks
-```
+## Alternatives Considered
 
-## Implementation Alignment
+1. Separate commands for pre-activation and post-activation.
 
-- Current code already provides limited pre-activation baseline behavior.
-- This ADR defines the target extension for device-state driven selection and post-activation behavior with the same command.
+- Rejected because it increases operator choice burden and script branching.
+
+1. Always run both check sets regardless of state.
+
+- Rejected because it increases noise and creates false failures when prerequisites are intentionally unavailable.
+
+1. Post-activation checks without password-sensitive context.
+
+- Rejected because it obscures whether checks were skipped versus unavailable.
 
 ## Sample Output
 
-Password behavior for scope of checks:
+### Sample Output (Text Format)
 
-- Without AMT password input: run pre-activation checks only.
-- With AMT password input: run pre-activation checks and, when the device is activated, include post-activation checks.
-
-### Command selects pre-activation checks
+#### Command selects pre-activation checks
 
 Command:
 
-```
+```shell
 sudo ./rpc health
 ```
 
 Output:
 
-```
- AMT Provisioning Readiness
+```shell
+  AMT Provisioning Readiness
   ──────────────────────────
   Detected state: pre-provisioning
   Selected checks: pre-activation
 
+  ✓  AMT enabled in BIOS                AMT/MEI interface accessible
   ✓  MEI driver present (AMT device)    MEI/HECI driver detected
-  ✓  Control mode                       pre-provisioning (ready to activate)
   ○  DNS suffix (AMT vs OS)             AMT DNS suffix not configured
   ✓  AMT device type                    Intel vPro (AMT Pro Corporate)
   ✓  LMS (Local Manageability Service)  listening on localhost:16992
@@ -164,28 +136,27 @@ Output:
 
 The same behavior applies to:
 
-```
+```shell
 sudo ./rpc status
 sudo ./rpc doctor
 ```
 
-### Command selects post-activation checks
+#### Command selects post-activation checks
 
 Command:
 
-```
+```shell
 sudo ./rpc status --amt-password <password>
 ```
 
 Output:
 
-```
+```shell
   AMT Manageability Health
   ────────────────────────
   Detected state: admin control mode
   Selected checks: post-activation
 
-  ✓  MEI driver present (AMT device)      MEI/HECI driver detected
   ✓  AMT activated state                  admin control mode active
   ✓  AMT device type                      Intel vPro (AMT Pro Corporate)
   ✗  LMS (Local Manageability Service)    not reachable on localhost:16992/16993 (TLS)
@@ -210,7 +181,7 @@ Output:
 - Post-activation checks are executed
 - Post-activation checks are performed when password is provided.
 
-### JSON
+### Sample Output (JSON Format)
 
 The output contract below is the proposed contract for this ADR.
 
@@ -237,12 +208,12 @@ Top-level structure:
     "detectedState": "amt_unavailable",
     "selectedCheckSet": "pre_activation",
     "overallStatus": "Device does not have AMT | Prerequisites: MEI/HECI driver missing (install/enable Intel MEI driver and verify AMT-capable hardware)",
-    "totalChecks": 8,
+    "totalChecks": 7,
     "passed": 0,
     "warned": 0,
     "failed": 3,
     "skipped": 0,
-    "unavailable": 5,
+    "unavailable": 4,
     "lmsFeaturesNotAvailable": [
       "All soft power actions (e.g. power on, sleep, reset)",
       "UEFI Profile Sharing Sync",
@@ -253,7 +224,6 @@ Top-level structure:
   "checks": [
     {"id": "mei_driver_present_amt_device", "name": "MEI driver present (AMT device)", "status": "fail", "message": "MEI/HECI driver not detected"},
     {"id": "amt_enabled_in_bios", "name": "AMT enabled in BIOS", "status": "fail", "message": "AMT/MEI interface not accessible"},
-    {"id": "control_mode", "name": "Control mode", "status": "unavailable", "message": "unavailable (MEI driver required)"},
     {"id": "dns_suffix_amt_vs_os", "name": "DNS suffix (AMT vs OS)", "status": "unavailable", "message": "unavailable (MEI driver required)"},
     {"id": "amt_device_type", "name": "AMT device type", "status": "unavailable", "message": "unavailable (MEI driver required)"},
     {"id": "lms_local_manageability_service", "name": "LMS (Local Manageability Service)", "status": "fail", "message": "not reachable on localhost:16992/16993 (TLS)"},
@@ -278,15 +248,14 @@ Top-level structure:
     "detectedState": "admin_control_mode",
     "selectedCheckSet": "post_activation",
     "overallStatus": "partial  AMT password not provided; WSMAN-only checks skipped | Prerequisites: AMT password missing (run with --password <AMT_PASSWORD>)",
-    "totalChecks": 15,
-    "passed": 7,
+    "totalChecks": 14,
+    "passed": 6,
     "warned": 0,
     "failed": 1,
     "skipped": 1,
     "unavailable": 6
   },
   "checks": [
-    {"id": "mei_driver_present_amt_device", "name": "MEI driver present (AMT device)", "status": "pass", "message": "MEI/HECI driver detected"},
     {"id": "amt_activated_state", "name": "AMT activated state", "status": "pass", "message": "admin control mode active"},
     {"id": "amt_device_type", "name": "AMT device type", "status": "pass", "message": "Intel vPro (AMT Pro Corporate)"},
     {"id": "lms_local_manageability_service", "name": "LMS (Local Manageability Service)", "status": "fail", "message": "not reachable on localhost:16992/16993 (TLS)"},
@@ -320,15 +289,14 @@ Top-level structure:
     "detectedState": "admin_control_mode",
     "selectedCheckSet": "post_activation",
     "overallStatus": "Device is fully configured and ready for remote management",
-    "totalChecks": 15,
-    "passed": 13,
+    "totalChecks": 14,
+    "passed": 12,
     "warned": 0,
     "failed": 1,
     "skipped": 1,
     "unavailable": 0
   },
   "checks": [
-    {"id": "mei_driver_present_amt_device", "name": "MEI driver present (AMT device)", "status": "pass", "message": "MEI/HECI driver detected"},
     {"id": "amt_activated_state", "name": "AMT activated state", "status": "pass", "message": "admin control mode active"},
     {"id": "amt_device_type", "name": "AMT device type", "status": "pass", "message": "Intel vPro (AMT Pro Corporate)"},
     {"id": "lms_local_manageability_service", "name": "LMS (Local Manageability Service)", "status": "fail", "message": "not reachable on localhost:16992/16993 (TLS)"},
@@ -362,8 +330,8 @@ Top-level structure:
     "detectedState": "pre_provisioning",
     "selectedCheckSet": "pre_activation",
     "overallStatus": "AMT device ready to be provisioned",
-    "totalChecks": 8,
-    "passed": 5,
+    "totalChecks": 7,
+    "passed": 4,
     "warned": 1,
     "failed": 2,
     "skipped": 0,
@@ -372,7 +340,6 @@ Top-level structure:
   "checks": [
     {"id": "mei_driver_present_amt_device", "name": "MEI driver present (AMT device)", "status": "pass", "message": "MEI/HECI driver detected"},
     {"id": "amt_enabled_in_bios", "name": "AMT enabled in BIOS", "status": "pass", "message": "AMT/MEI interface accessible"},
-    {"id": "control_mode", "name": "Control mode", "status": "pass", "message": "pre-provisioning (ready to activate)"},
     {"id": "dns_suffix_amt_vs_os", "name": "DNS suffix (AMT vs OS)", "status": "fail", "message": "AMT=vprodemo.com OS=BA38RDL00632"},
     {"id": "amt_device_type", "name": "AMT device type", "status": "pass", "message": "Intel vPro (AMT Pro Corporate)"},
     {"id": "lms_local_manageability_service", "name": "LMS (Local Manageability Service)", "status": "fail", "message": "not reachable on localhost:16992/16993 (TLS)"},
@@ -385,5 +352,4 @@ Top-level structure:
 ## References
 
 - Issue #1244: <https://github.com/device-management-toolkit/rpc-go/issues/1244>
-- Mike POC commit: <https://github.com/device-management-toolkit/rpc-go/compare/main...doctor>
-- Companion details document: [ADR-rpc-health-readiness-status-command-details.md](ADR-rpc-health-readiness-status-command-details.md)
+- Companion details document: [Design-rpc-health-readiness-status-command-details](Design-rpc-health-readiness-status-command-details)

@@ -353,3 +353,100 @@ Top-level structure:
 
 - Issue #1244: <https://github.com/device-management-toolkit/rpc-go/issues/1244>
 - Companion details document: [Design-rpc-health-readiness-status-command-details](Design-rpc-health-readiness-status-command-details)
+
+---
+
+## Notes from Review
+
+### Direction
+
+The current ADR focuses on reporting device status but does not go deep enough on diagnosing *why* a specific workflow would fail. The health check should not just report state — it should answer actionable questions based on that state:
+
+- **Pre-provisioning:** Can this device be activated to ACM? To CCM? If not, what specific prerequisites are missing and what should the operator fix?
+- **Already in CCM:** Is this device ready to be re-provisioned to ACM? What's blocking the upgrade (DNS suffix, wired link, etc.)?
+- **Already in ACM:** Can this device be managed? Is CIRA connected, is the MPS reachable, is KVM functional?
+
+The health check should follow the device through its current state and tell the operator what they can do next, not just what state it's in.
+
+You have many of the checks added already — it's a matter of tying them together to determine if a specific use case works end-to-end.
+
+### Use Cases the Health Check Should Answer
+
+1. Can the device be activated to ACM? If not, why?
+2. Can the device be activated to CCM? If not, why?
+3. Is KVM supported on this device? If not, is it because no monitor is connected or is it an ISM platform?
+4. Does this AMT support wired, wireless, or both?
+5. Is this a vPro or ISM platform? If not, why? (answered based on the combination of processor + ethernet adapter + chipset)
+
+### ACM Pre-Activation Readiness Flow
+
+```mermaid
+flowchart TD
+    A[Start ACM health check] --> B{Running as admin/root?}
+
+    B -- No --> FALLBACK[Collect OS fallback info]
+    B -- Yes --> C{Is Intel MEI driver installed?}
+
+    C -- No --> FALLBACK
+    C -- Yes --> D{MEI driver call succeeds?}
+
+    D -- No / Error --> FALLBACK
+    D -- Yes --> E[Collect MEI driver version and date]
+    E --> F{Is the driver current? — older than ~1 year}
+
+    F -- No --> F1[Warning: MEI driver may be outdated — recommend update]
+    F -- Yes --> G[Detect platform manageability type]
+    F1 --> G
+
+    G --> H{Platform type}
+
+    H -- Non-vPro --> FALLBACK
+    H -- ISM / vPro --> V{AMT version?}
+
+    V -- Below 11 --> V1[Warning: AMT version may not be supported — contact Intel team]
+    V -- 11 --> V2[Warning: AMT v11 support may be limited]
+    V -- 12+ --> V3[AMT version supported]
+
+    V1 & V2 & V3 --> X{AMT provisioning state?}
+
+    X -- ACM --> X1[Result: Device is already activated in ACM]
+    X -- CCM --> I[Read DNS suffixes in parallel]
+    X -- Pre-provisioning --> I
+
+    I --> I1[Read AMT DNS suffix via MEI]
+    I --> I2[Read OS DNS suffix]
+
+    I1 & I2 --> J{At least one DNS suffix configured?}
+    J -- No --> J1[Blocker: DNS suffix not configured — cannot activate to ACM]
+    J -- Yes --> J2[Report configured DNS suffixes]
+
+    J1 & J2 --> K[Check AMT wired link via MEI]
+    K --> K1{Is AMT wired link up?}
+
+    K1 -- Yes --> L{Is LMS installed?}
+
+    K1 -- No --> W[Read AMT DNS suffix via MEI]
+    W --> W1{AMT DNS suffix present?}
+    W1 -- No --> W2[Blocker: Wired link down and no AMT DNS suffix]
+    W1 -- Yes --> W3{Is AMT wireless supported? — via HECI}
+    W3 -- No --> W4[Blocker: Wired link down and wireless not supported — cannot activate to ACM]
+    W3 -- Yes --> L
+
+    L -- No --> L1[Warning: LMS not installed — recommend installing LMS]
+    L -- Yes --> L2{Is LMS running?}
+    L2 -- No --> L3[Warning: LMS installed but not running — recommend starting LMS service]
+    L2 -- Yes --> L4{Is LMS current? — older than ~1 year}
+    L4 -- No --> L5[Warning: LMS may be outdated — recommend update]
+    L4 -- Yes --> L6[LMS OK]
+
+    L1 & L3 & L5 & L6 --> O[Result: Machine is ready for ACM activation]
+
+    FALLBACK --> FA[Collect vPro SKU indicators]
+    FA --> FA1[Processor model]
+    FA --> FA2[Wired adapter name]
+    FA --> FA3[Wireless adapter name]
+    FA --> FA4[Chipset]
+    FA1 & FA2 & FA3 & FA4 --> FB[Report collected SKU indicators]
+    FB --> FC[Result: Manual validation required — verify vPro/ISM eligibility with Intel]
+    FC --> FD[Note: Future goal — automate SKU detection without MEI]
+```

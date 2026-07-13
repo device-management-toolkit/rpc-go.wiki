@@ -368,7 +368,7 @@ The current ADR focuses on reporting device status but does not go deep enough o
 
 The health check should follow the device through its current state and tell the operator what they can do next, not just what state it's in.
 
-You have many of the checks added already — it's a matter of tying them together to determine if a specific use case works end-to-end.
+**You have many of the checks added already — it's a matter of tying them together to determine if a specific use case works end-to-end.**
 
 ### Use Cases the Health Check Should Answer
 

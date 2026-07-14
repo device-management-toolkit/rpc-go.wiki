@@ -454,3 +454,101 @@ flowchart TD
     FB --> FC[Result: Manual validation required — verify vPro/ISM eligibility with Intel]
     FC --> FD[Note: Future goal — automate SKU detection without MEI]
 ```
+# AMT Health Check — Report Examples
+
+Checks are grouped in this order: **Passed → Warnings → Failed → Not verified.**
+
+Legend: `✓` passed · `!` warning · `✗` failed (blocker) · `·` not verified
+
+---
+
+## Scenario 1 — Ready for ACM activation (pre-provisioning, wired up)
+
+```
+AMT Health Check
+
+Passed
+  ✓ Running as admin/root
+  ✓ Intel MEI driver installed and responding — v2416.5.3.0 (2025-03-11), current
+  ✓ Platform type: Intel vPro
+  ✓ AMT version 19.0.5 (supported) — pre-provisioning
+  ✓ DNS suffix configured: corp.example.com
+  ✓ AMT wired link up
+  ✓ LMS installed, running — v2.19.0.0 (2025-02-04), current
+
+```
+---
+
+## Scenario 2 — Ready, with warnings
+
+```
+AMT Health Check
+
+Passed
+  ✓ Running as admin/root
+  ✓ Intel MEI driver installed and responding
+  ✓ Platform type: Intel vPro
+  ✓ AMT version 19.0.5 (supported) — pre-provisioning
+  ✓ DNS suffix configured: corp.example.com
+  ✓ AMT wired link up
+
+Warnings
+  ! MEI driver may be outdated — recommend update  (v1.85.0, 2023-04-02)
+  ! LMS installed but not running — recommend starting LMS service
+```
+
+---
+
+## Scenario 3 — Blocked: DNS suffix not configured
+
+```
+AMT Health Check
+
+Passed
+  ✓ Running as admin/root
+  ✓ Intel MEI driver installed and responding — current
+  ✓ Platform type: Intel vPro
+  ✓ AMT version 19.0.5 (supported) — pre-provisioning
+  ✓ AMT wired link up
+  ✓ LMS installed, running — v2.19.0.0 (2025-02-04), current
+
+Failed
+  ✗ DNS suffix not configured — cannot activate to ACM
+```
+
+---
+
+## Scenario 4 — Blocked: wired link down, wireless not supported 
+
+```
+AMT Health Check
+
+Passed
+  ✓ Running as admin/root
+  ✓ Intel MEI driver installed and responding — current
+  ✓ Platform type: Intel vPro
+  ✓ AMT version 19.0.5 (supported) — CCM
+  ✓ AMT DNS suffix present: corp.example.com
+
+Failed
+  ✗ Wired link down and wireless not supported — cannot activate to ACM
+```
+---
+
+## Scenario 5 — Blocked: wired link down, no AMT DNS suffix
+
+```
+AMT Health Check
+
+Passed
+  ✓ Running as admin/root
+  ✓ Intel MEI driver installed and responding — current
+  ✓ Platform type: Intel vPro
+  ✓ AMT version 19.0.5 (supported) — pre-provisioning
+  ✓ DNS suffix configured (OS): corp.example.com
+
+Failed
+  ✗ Wired link down and no AMT DNS suffix
+```
+
+---

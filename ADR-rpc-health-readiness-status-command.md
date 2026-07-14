@@ -372,11 +372,15 @@ The health check should follow the device through its current state and tell the
 
 ### Use Cases the Health Check Should Answer
 
+Here are a few use cases I'm thinking about — we can build more on top of these:
+
 1. Can the device be activated to ACM? If not, why?
 2. Can the device be activated to CCM? If not, why?
-3. Is KVM supported on this device? If not, is it because no monitor is connected or is it an ISM platform?
-4. Does this AMT support wired, wireless, or both?
-5. Is this a vPro or ISM platform? If not, why? (answered based on the combination of processor + ethernet adapter + chipset)
+3. Why is the device not connecting to MPS? **(most frequently asked question)**
+4. Is KVM supported on this device? If not, is it because no monitor is connected or is it an ISM platform?
+5. Does this AMT support wired, wireless, or both?
+6. Is this a vPro or ISM platform? If not, why? (answered based on the combination of processor + ethernet adapter + chipset)
+
 
 ### ACM Pre-Activation Readiness Flow
 

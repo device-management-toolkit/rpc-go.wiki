@@ -2,6 +2,7 @@
 
 - Status: Proposed
 - Issue: <https://github.com/device-management-toolkit/rpc-go/issues/1244>
+- Detailed checks matrix: [rpc health checks consolidated · device-management-toolkit/rpc-go Wiki](https://github.com/device-management-toolkit/rpc-go/wiki/rpc-health-checks-consolidated)
 
 ## Context and Problem Statement
 

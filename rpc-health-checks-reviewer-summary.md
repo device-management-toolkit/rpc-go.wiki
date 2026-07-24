@@ -144,10 +144,11 @@ Passed
   ✓ Running as admin/root
   ✓ Intel MEI driver installed and responding — current
   ✓ Platform type: Intel vPro
-  ✓ AMT version 19.0.5 (supported) — ACM activated
+  ✓ AMT version 19.0.5 (supported)
   ✓ DNS suffix configured (OS): corp.example.com
   ✓ AMT wired link up
   ✓ LMS installed, running — v2.19.0.0 (2025-02-04), current
+  ✓ AMT activated state: Admin Control Mode
   ✓ AMT Connection Mode: CIRA and Connected to MPS
   ✓ KVM enabled, monitor connected
   ✓ OCR supported and enabled
@@ -169,10 +170,11 @@ Passed
   ✓ Running as admin/root
   ✓ Intel MEI driver installed and responding — v2416.5.3.0 (2025-03-11), current
   ✓ Platform type: Intel vPro
-  ✓ AMT version 19.0.5 (supported) — pre-provisioning
+  ✓ AMT version 19.0.5 (supported)
   ✓ DNS suffix configured: corp.example.com
   ✓ AMT wired link up
   ✓ LMS installed, running — v2.19.0.0 (2025-02-04), current
+  ✓ AMT activated state: Pre-provisioning
 
 SKU Information
   Processor: < .. Processor Info ..>
@@ -190,9 +192,10 @@ Passed
   ✓ Running as admin/root
   ✓ Intel MEI driver installed and responding
   ✓ Platform type: Intel vPro
-  ✓ AMT version 19.0.5 (supported) — pre-provisioning
+  ✓ AMT version 19.0.5 (supported)
   ✓ DNS suffix configured: corp.example.com
   ✓ AMT wired link up
+  ✓ AMT activated state: Pre-provisioning
 
 Warnings
   ! MEI driver may be outdated — recommend update  (v1.85.0, 2023-04-02)
@@ -210,10 +213,10 @@ Passed
   ✓ Running as admin/root
   ✓ Intel MEI driver installed and responding — current
   ✓ Platform type: Intel vPro
-  ✓ AMT version 19.0.5 (supported) — pre-provisioning
+  ✓ AMT version 19.0.5 (supported)
   ✓ AMT wired link up
   ✓ LMS installed, running — v2.19.0.0 (2025-02-04), current
-
+  ✓ AMT activated state: Pre-provisioning
 Failed
   ✗ DNS suffix not configured — cannot activate to ACM
 ```
@@ -229,8 +232,9 @@ Passed
   ✓ Running as admin/root
   ✓ Intel MEI driver installed and responding — current
   ✓ Platform type: Intel vPro
-  ✓ AMT version 19.0.5 (supported) — CCM
+  ✓ AMT version 19.0.5 (supported)
   ✓ AMT DNS suffix present: corp.example.com
+  ✓ AMT activated state: Pre-provisioning
 
 Failed
   ✗ Wired link down and wireless not supported — cannot activate to ACM
@@ -246,8 +250,9 @@ Passed
   ✓ Running as admin/root
   ✓ Intel MEI driver installed and responding — current
   ✓ Platform type: Intel vPro
-  ✓ AMT version 19.0.5 (supported) — pre-provisioning
+  ✓ AMT version 19.0.5 (supported)
   ✓ DNS suffix configured (OS): corp.example.com
+  ✓ AMT activated state: Pre-provisioning
 
 Failed
   ✗ Wired link down and no AMT DNS suffix

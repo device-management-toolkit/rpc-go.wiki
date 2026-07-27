@@ -2,7 +2,6 @@
 
 - Status: Proposed
 - Issue: <https://github.com/device-management-toolkit/rpc-go/issues/1244>
-- Detailed checks matrix: [rpc health checks consolidated · device-management-toolkit/rpc-go Wiki](https://github.com/device-management-toolkit/rpc-go/wiki/rpc-health-checks-consolidated)
 
 ## Context and Problem Statement
 
@@ -553,3 +552,252 @@ Failed
 ```
 
 ---
+## Proposal: AMT Health Check decision matrix
+
+This matrix defines the health-check output model in a checks-as-rows format.
+Each row represents one possible outcome line (`✓`, `!`, or `✗`) and captures the condition, report group, and run behavior. Use this as the canonical mapping between runtime checks, emitted messages, and test coverage.
+
+**Continue?:** whether the run proceeds to the next check (`no` = 🛑 Stop).
+
+`{ver}` / `{date}` / `{suffix}` are runtime placeholders.
+
+### Pre-activation states
+
+| Check | Condition | Group | Continue? | Message |
+| --- | --- | --- | --- | --- |
+| Running as admin/root | elevated | Passed | yes | ✓ Running as admin/root |
+| | not elevated | Failed | 🔴 no | ✗ Running as admin/root — cannot access MEI |
+| MEI driver | installed, responding, current | Passed | yes | ✓ Intel MEI driver installed and responding — {ver} ({date}), current |
+| | installed, responding, outdated | Warnings | yes | ! Intel MEI driver may be outdated — recommend update ({ver}, {date}) |
+| | not responding | Failed | 🔴 no | ✗ Intel MEI driver installed and not responding — {ver} ({date}) |
+| | not installed  | Failed | 🔴 no | ✗ Intel MEI driver not installed |
+| Platform type | vPro | Passed | yes | ✓ Platform type: vPro |
+| | ISM | Passed | yes | ✓ Platform type: ISM |
+| | non-vPro | Failed | 🔴 no | ✗ Platform type: non-vPro, contact Intel for manual checks |
+| MEBx enabled in BIOS | enabled | Passed | yes | ✓ MEBx enabled in BIOS |
+| | disabled | Failed | yes | ✗ MEBx disabled in BIOS |
+| AMT version | 11 ≤ version ≤ 21 | Passed | yes | ✓ AMT version {ver} (supported) |
+| | version < 11 or > 21  | Warnings | yes | ! AMT version {ver} (not supported) |
+| DNS suffix | configured | Passed | yes | ✓ DNS suffix configured: \{suffix\} |
+| | OS suffix present, AMT suffix absent | Warnings | yes | ! OS DNS suffix configured: {suffix}, AMT DNS suffix not configured |
+| | absent | Failed | yes | ✗ DNS suffix not configured -cannot activate to ACM |
+| AMT wired/wireless link | wired up | Passed | yes | ✓ AMT wired link up |
+| | wired down, wireless up | Failed | yes | ✗ Wired link is down. ACM activation cannot be done |
+| | wired down, wireless unsupported | Failed | yes | ✗ Wired link down and wireless not supported - cannot activate to ACM |
+| | wired down, AMT DNS suffix absent | Failed | yes | ✗ Wired link down and no AMT DNS suffix |
+| LMS | installed, running, current | Passed | yes | ✓ LMS installed, running — {ver} ({date}), current |
+| | installed, not running | Warnings | yes | ! LMS installed but not running — recommend starting LMS service |
+| | installed, running, outdated | Warnings | yes | ! LMS installed, running — {ver} ({date}), outdated. Update LMS |
+| | not installed | Warnings | yes | ! LMS not installed. Install LMS |
+
+### Post-activation states (vPro/AMT, activated only)
+
+| Check | Condition | Group | Continue? | Message |
+| --- | --- | --- | --- | --- |
+| AMT activated state | pre-provisioning | Passed | 🔴 no | ✓ AMT activated state: pre-provisioning |
+| | Admin Control Mode | Passed | yes | ✓ AMT activated state: Admin Control Mode |
+| | Client Control Mode | Passed | yes | ✓ AMT activated state: Client Control Mode |
+| Connection mode | direct | Passed | yes | ✓ AMT Connection Mode: Direct |
+| | CIRA, connected to MPS | Passed | yes | ✓ AMT Connection Mode: CIRA and Connected to MPS |
+| | CIRA, connecting to MPS | Warnings | yes | ! AMT Connection Mode: CIRA and Connecting to MPS |
+| | CIRA, disconnected from MPS | Failed | yes | ✗ AMT Connection Mode: CIRA and Disconnected to MPS |
+| KVM | enabled, monitor connected | Passed | yes | ✓ KVM enabled, monitor connected |
+| | not supported (ISM device) | Passed | yes | ✓ KVM not supported, ISM Device |
+| | enabled, monitor not connected | Warnings | yes | ! KVM enabled, monitor not connected |
+| | not enabled, monitor not connected | Warnings | yes | ! KVM not enabled, monitor not connected |
+| OCR | supported and enabled | Passed | yes | ✓ OCR supported |
+| | not supported (ISM device) | Passed | yes | ✓ OCR not supported, ISM Device |
+| | supported, not enabled | Warnings | yes | ! OCR supported, not enabled |
+
+> The post-activation states above apply only to vPro/AMT devices that are provisioned and activated. If the device is not activated, the post-activation checks do not apply and the report stops at the pre-activation set.
+
+## AMT Health Check Report Format
+
+The report is generated in a simple text format, with checks grouped by their outcome: Passed, Warnings, Failed, and Not verified. Each check is represented by a symbol indicating its status. The format looks as follows
+
+```text
+AMT Health Check
+Passed
+  ✓ < .. Passed Messages ..>
+Warnings
+  ! < .. Warning Messages ..>
+Failed
+  ✗ < .. Failed Messages ..>
+Not verified
+  · < .. Not verified Messages ..>
+
+  < ✓ | ! | ✗ > < .. Final state summary ..>
+  → < .. Next action for operator ..>
+
+SKU Information
+  Processor: < .. Processor Info ..>
+  Wired Adapter: < .. Wired Adapter Info ..>
+  Wireless Adapter: < .. Wireless Adapter Info ..>
+  OS: < .. OS Info ..>
+```
+
+Here's some examples based on the above checks:
+
+## AMT Health Check — Report Examples
+
+Checks are grouped in this order: **Passed → Warnings → Failed → Not verified.**
+
+Legend: `✓` passed · `\!` warning · `✗` failed (blocker) · `·` not verified
+
+---
+
+## Scenario 1 — ACM activated and all checks passed
+
+```text
+AMT Health Check
+
+Passed
+  ✓ Running as admin/root
+  ✓ Intel MEI driver installed and responding — current
+  ✓ Platform type: Intel vPro
+  ✓ AMT version 19.0.5 (supported)
+  ✓ DNS suffix configured (OS): corp.example.com
+  ✓ AMT wired link up
+  ✓ LMS installed, running — v2.19.0.0 (2025-02-04), current
+  ✓ AMT activated state: Admin Control Mode
+  ✓ AMT Connection Mode: CIRA and Connected to MPS
+  ✓ KVM enabled, monitor connected
+  ✓ OCR supported and enabled
+
+✓ Device is fully configured and ready for remote management.
+→ No action required.
+
+SKU Information
+  Processor: Intel Core i7-12700H
+  Wired Adapter: Intel Ethernet Connection (12) I219-V
+  Wireless Adapter: Intel Wi-Fi 6E AX211 160MHz
+  OS: Microsoft Windows 11 Pro, Version 22H2 (Build 22621.1702)
+```
+
+
+## Scenario 1 — Ready for ACM activation (pre-provisioning, wired up)
+
+```text
+AMT Health Check
+
+Passed
+  ✓ Running as admin/root
+  ✓ Intel MEI driver installed and responding — v2416.5.3.0 (2025-03-11), current
+  ✓ Platform type: Intel vPro
+  ✓ AMT version 19.0.5 (supported)
+  ✓ DNS suffix configured: corp.example.com
+  ✓ AMT wired link up
+  ✓ LMS installed, running — v2.19.0.0 (2025-02-04), current
+  ✓ AMT activated state: Pre-provisioning
+
+✓ Device is ready for ACM activation.
+→ Proceed with ACM activation.
+
+SKU Information
+  Processor: < .. Processor Info ..>
+  Wired Adapter: < .. Wired Adapter Info ..>
+  Wireless Adapter: < .. Wireless Adapter Info ..>
+  OS: < .. OS Info ..>
+```
+
+## Scenario 2 — Ready, with warnings
+
+```text
+AMT Health Check
+
+Passed
+  ✓ Running as admin/root
+  ✓ Intel MEI driver installed and responding
+  ✓ Platform type: Intel vPro
+  ✓ AMT version 19.0.5 (supported)
+  ✓ DNS suffix configured: corp.example.com
+  ✓ AMT wired link up
+  ✓ AMT activated state: Pre-provisioning
+
+Warnings
+  ! MEI driver may be outdated — recommend update  (v1.85.0, 2023-04-02)
+  ! LMS installed but not running — recommend starting LMS service
+
+! Device is conditionally ready; activation can proceed with operational risks.
+→ Start LMS service and update MEI driver, then re-run health check.
+```
+
+---
+
+## Scenario 3 — Blocked: DNS suffix not configured
+
+```text
+AMT Health Check
+
+Passed
+  ✓ Running as admin/root
+  ✓ Intel MEI driver installed and responding — current
+  ✓ Platform type: Intel vPro
+  ✓ AMT version 19.0.5 (supported)
+  ✓ AMT wired link up
+  ✓ LMS installed, running — v2.19.0.0 (2025-02-04), current
+  ✓ AMT activated state: Pre-provisioning
+
+Failed
+  ✗ DNS suffix not configured — cannot activate to ACM
+
+✗ Device cannot be activated to ACM in current state.
+→ Configure AMT/OS DNS suffix and re-run health check.
+```
+
+---
+
+## Scenario 4 — Blocked: wired link down, wireless not supported
+
+```text
+AMT Health Check
+
+Passed
+  ✓ Running as admin/root
+  ✓ Intel MEI driver installed and responding — current
+  ✓ Platform type: Intel vPro
+  ✓ AMT version 19.0.5 (supported)
+  ✓ AMT DNS suffix present: corp.example.com
+  ✓ AMT activated state: Pre-provisioning
+
+Failed
+  ✗ Wired link down and wireless not supported — cannot activate to ACM
+
+✗ Device cannot be activated to ACM in current state.
+→ Restore wired link or move to a network path that supports activation.
+```
+---
+
+## Scenario 5 — Blocked: wired link down, no AMT DNS suffix
+
+```text
+AMT Health Check
+
+Passed
+  ✓ Running as admin/root
+  ✓ Intel MEI driver installed and responding — current
+  ✓ Platform type: Intel vPro
+  ✓ AMT version 19.0.5 (supported)
+  ✓ DNS suffix configured (OS): corp.example.com
+  ✓ AMT activated state: Pre-provisioning
+
+Failed
+  ✗ Wired link down and no AMT DNS suffix
+
+✗ Device cannot be activated to ACM in current state.
+→ Bring wired link up and configure AMT DNS suffix, then re-run health check.
+```
+
+## Scenario 6 — non-vPro device, cannot activate to ACM
+
+```text
+AMT Health Check
+
+Passed
+  ✓ Running as admin/root
+  ✓ Intel MEI driver installed and responding — current
+  ✓ Platform type: non-vPro, contact Intel for manual checks
+
+✗ Device is not eligible for ACM activation.
+→ Perform manual platform validation with Intel guidance.
+```

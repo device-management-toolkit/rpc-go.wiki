@@ -112,6 +112,33 @@ Sync reports:
 
 Conclusion: Hardware-to-interface matching and wireless sync collection work on this system.
 
+5. Validation: Meteor Lake NUC
+Device: 217 nuc, Ubuntu 24.04.2 LTS, kernel 6.11.0-17-generic.
+
+Observed:
+
+* PCI controller: Meteor Lake PCH CNVi WiFi [8086:7e40] at 00:14.3.
+* lspci lists Kernel modules: iwlwifi, but no Kernel driver in use.
+* OS interfaces are only lo, enp86s0, and docker0.
+* No wireless interface exists in /sys/class/net.
+* rfkill lists Bluetooth only; it does not show a WLAN entry.
+
+The kernel log explicitly reports:
+iwlwifi 0000:00:14.3: probe with driver iwlwifi failed with error -110
+Error -110 is ETIMEDOUT. The driver attempted initialization, emitted reset/register diagnostics, and failed its probe.
+
+The evidence supports this sequence:
+
+PCI controller visible → driver initialization timeout → no OS wireless interface → no wireless entry in OS-derived sync fields.
+
+Sync therefore reports:
+
+* Only enp86s0 in osNetwork.wired.
+* Only the I226-LM Ethernet display name in platformAdapters.wired.
+* No OS/platform wireless entry.
+* ethernetAdapterCount: 1.
+This matches the current collection policy.
+
 What remains unknown
 The timeout identifies the immediate failure, but not its underlying cause. The logs do not establish whether the cause is device power/reset state, kernel/driver compatibility, BIOS configuration, firmware compatibility, or hardware.
 
